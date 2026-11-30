@@ -7,6 +7,10 @@ class Settings(BaseSettings):
     LLM_API_KEY: str
     MAIN_MODEL: str
     SECURITY_MODEL: str
+    CLOUD_LLM_BASE_URL: Optional[str] = None
+    CLOUD_LLM_API_KEY: Optional[str] = None
+    CLOUD_MAIN_MODEL: Optional[str] = None
+    CLOUD_MAIN_MODEL_FALLBACK: Optional[str] = None
     AI_AUTH_ENABLED: bool = True
     AI_JWT_SECRET: str = ""
     AI_JWT_AUDIENCE: Optional[str] = "pja-sensei-ai"

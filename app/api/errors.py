@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 
 from app.application.metrics import metrics
 from app.domain.exceptions import (
+    CloudLlmNotConfigured,
     HintRevealForbidden,
     PrelabRequired,
     SsrfBlockedError,
@@ -34,6 +35,16 @@ async def llm_unavailable_handler(_request: Request, _exc: Exception):
             "detail": "Language model is temporarily unavailable. Please retry shortly.",
         },
         headers={"Retry-After": _LLM_RATE_LIMIT_RETRY_AFTER},
+    )
+
+
+async def cloud_llm_not_configured_handler(_request: Request, _exc: CloudLlmNotConfigured):
+    return JSONResponse(
+        status_code=503,
+        content={
+            "message_id": "cloud_llm_not_configured",
+            "detail": "Cloud language model is not configured on this server. Set CLOUD_LLM_* env vars or send cloud=false.",
+        },
     )
 
 

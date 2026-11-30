@@ -8,12 +8,19 @@ from app.infrastructure.llm_errors import execute_with_retry_and_fallback
 
 
 class OpenAiCompatibleLlmAdapter(LlmPort):
-    def __init__(self):
-        self.base_url = settings.LLM_BASE_URL.strip()
-        self.api_key = settings.LLM_API_KEY.strip()
-        self.model = settings.MAIN_MODEL.strip()
-        self.fallback_model = (settings.MAIN_MODEL_FALLBACK or "").strip() or None
-        self.max_retries = settings.LLM_MAX_RETRIES
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        fallback_model: Optional[str] = None,
+        max_retries: Optional[int] = None,
+    ):
+        self.base_url = (base_url or "").strip()
+        self.api_key = (api_key or "").strip()
+        self.model = (model or "").strip()
+        self.fallback_model = (fallback_model or "").strip() or None
+        self.max_retries = settings.LLM_MAX_RETRIES if max_retries is None else max_retries
         self._client: Optional[OpenAI] = None
 
         if self.is_configured():

@@ -11,7 +11,12 @@ from app.domain.ports import (
     RagPort,
     CachePort, WebhookPort,
 )
-from app.domain.exceptions import UnknownMessage, TokenBudgetExceeded, HintRevealForbidden
+from app.domain.exceptions import (
+    CloudLlmNotConfigured,
+    UnknownMessage,
+    TokenBudgetExceeded,
+    HintRevealForbidden,
+)
 from app.application.session_service import SessionService
 from app.application.prompts import build_system_prompt, build_user_prompt
 # OLD: from app.application.response_pipeline import ResponsePipeline, GIVEAWAY_REQUEST_RE
@@ -50,16 +55,31 @@ class ChatService:
         rag: Optional[RagPort] = None,
         cache: Optional[CachePort] = None,
         webhooks: Optional[WebhookPort] = None,
+        cloud_llm: Optional[LlmPort] = None,
     ):
         self.repo = repo
         self.session_svc = session_svc
         self.llm = llm
+        self.cloud_llm = cloud_llm
         self.pipeline = pipeline or ResponsePipeline()
         self.security_guard = security_guard or SecurityGuard(llm=llm)
         self.pedagogy_gates = pedagogy_gates or PedagogyGates()
         self.rag = rag
         self.cache = cache
         self.webhooks = webhooks
+
+    def _llm_for(self, req: MessageRequest) -> LlmPort:
+        if not req.cloud:
+            return self.llm
+        if self.cloud_llm is None or not self.cloud_llm.is_configured():
+            raise CloudLlmNotConfigured()
+        return self.cloud_llm
+
+    @staticmethod
+    def _cache_model_key(req: MessageRequest, llm: LlmPort) -> str:
+        prefix = "cloud" if req.cloud else "local"
+        model_name = getattr(llm, "model", "default")
+        return f"{prefix}:{model_name}"
 
     def list_messages(self, conv_id: str) -> List[Dict[str, Any]]:
         conv = self.session_svc.get_or_404(conv_id)
@@ -277,7 +297,7 @@ class ChatService:
                     {"role": "assistant", "content": llm_result.raw_content},
                     {"role": "user", "content": lang_instruction},
                 ]
-                retry_res = self.llm.generate_json(
+                retry_res = self._llm_for(req).generate_json(
                     system_prompt=system_prompt, messages=retry_messages
                 )
                 total_tokens += retry_res.tokens_used
@@ -452,12 +472,13 @@ class ChatService:
         if early_response is not None:
             return early_response
 
-        model_name = getattr(self.llm, "model", "default")
+        llm = self._llm_for(req)
+        model_name = self._cache_model_key(req, llm)
         cache_key = build_cache_key(system_prompt, history_messages, model=model_name)
         llm_result = self.cache.get(cache_key) if self.cache is not None else None
 
         if llm_result is None:
-            llm_result = self.llm.generate_json(
+            llm_result = llm.generate_json(
                 system_prompt=system_prompt, messages=history_messages
             )
             if self.cache is not None:
@@ -472,6 +493,8 @@ class ChatService:
         conv, early_response, system_prompt, history_messages, rag_sources = self._prepare_turn(
             conv_id, req
         )
+        # Resolve LLM before streaming so CloudLlmNotConfigured maps to HTTP 503.
+        llm = None if early_response is not None else self._llm_for(req)
 
         def _ndjson_generator() -> Iterator[str]:
             if early_response is not None:
@@ -479,7 +502,8 @@ class ChatService:
                 yield json.dumps(final_payload, ensure_ascii=False) + "\n"
                 return
 
-            model_name = getattr(self.llm, "model", "stream-model")
+            assert llm is not None
+            model_name = self._cache_model_key(req, llm)
             cache_key = build_cache_key(system_prompt, history_messages, model=model_name)
             cached_llm = self.cache.get(cache_key) if self.cache is not None else None
 
@@ -494,7 +518,7 @@ class ChatService:
                 return
 
             collected_chunks: List[str] = []
-            for chunk_text in self.llm.stream_json(
+            for chunk_text in llm.stream_json(
                 system_prompt=system_prompt, messages=history_messages
             ):
                 if chunk_text:
@@ -507,7 +531,7 @@ class ChatService:
             llm_result = LlmResult(
                 raw_content=full_raw,
                 tokens_used=estimated_tokens,
-                model=model_name,
+                model=getattr(llm, "model", model_name),
             )
             if self.cache is not None:
                 self.cache.set(cache_key, llm_result)

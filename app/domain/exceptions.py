@@ -33,3 +33,9 @@ class SsrfBlockedError(Exception):
         self.url = url
         self.reason = reason
         super().__init__(f"{reason}: {url}")
+
+
+class CloudLlmNotConfigured(Exception):
+    """Raised when a request asks for cloud LLM but cloud credentials are missing."""
+
+    pass

@@ -12,6 +12,7 @@ from openai import APIConnectionError, APITimeoutError, RateLimitError
 # Removed because: router re-export passed bare Depends() objects outside FastAPI; use build_session_service().
 from app.api.deps import build_session_service
 from app.api.errors import (
+    cloud_llm_not_configured_handler,
     hint_reveal_forbidden_handler,
     llm_rate_limited_handler,
     llm_unavailable_handler,
@@ -25,6 +26,7 @@ from app.api.middleware import JwtAuthMiddleware, RateLimitMiddleware, RequestId
 from app.api.routers import config, conversations, health, ui
 from app.core.config import settings
 from app.domain.exceptions import (
+    CloudLlmNotConfigured,
     HintRevealForbidden,
     PrelabRequired,
     SsrfBlockedError,
@@ -109,6 +111,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(LlmUnavailableError, llm_unavailable_handler)
     app.add_exception_handler(APIConnectionError, llm_unavailable_handler)
     app.add_exception_handler(APITimeoutError, llm_unavailable_handler)
+    app.add_exception_handler(CloudLlmNotConfigured, cloud_llm_not_configured_handler)
 
     # OLD: app.include_router(ui.router)  # always mounted
     # Removed because: / and /scenarios are full API clients; mount only when AI_EXPOSE_UI=true.
