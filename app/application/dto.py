@@ -126,6 +126,7 @@ class MessageRequest(ApiModel):
     question: str = Field(max_length=MAX_QUESTION_CHARS)
     code_context: Optional[CodeContextDTO] = Field(default=None, alias="codeContext")
     client_message_id: Optional[str] = Field(default=None, alias="clientMessageId", max_length=200)
+    cloud: bool = False
 
     @field_validator("question", mode="before")
     @classmethod
